@@ -13,7 +13,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://YOUR-RENDER-SERVICE.onrender.com/api/:path*"
+      "destination": "https://mams-api-q7gk.onrender.com/api/:path*"
     },
     {
       "source": "/((?!api/).*)",
