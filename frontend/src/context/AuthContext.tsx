@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { apiRequest, setAccessToken, setApiAuthHandlers } from '@/api/client';
 import { useTheme } from '@/context/ThemeContext';
 import type { AuthUser, ThemePreference } from '@/types/api';
@@ -16,6 +17,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { applyPreference } = useTheme();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -24,7 +26,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(null);
     setTokenState(null);
     setUser(null);
-  }, []);
+    queryClient.clear();
+  }, [queryClient]);
 
   useEffect(() => {
     setApiAuthHandlers({
@@ -71,13 +74,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           skipAuthRefresh: true,
         },
       );
+      queryClient.clear();
       setAccessToken(res.data.accessToken);
       setTokenState(res.data.accessToken);
       setUser(res.data.user);
       applyPreference(res.data.user.themePreference);
       return res.data.user;
     },
-    [applyPreference],
+    [applyPreference, queryClient],
   );
 
   const logout = useCallback(async () => {
