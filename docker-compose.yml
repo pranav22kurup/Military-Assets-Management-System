@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mams-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mams_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mams_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-mams_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - mams_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mams_user} -d ${POSTGRES_DB:-mams_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: mams-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mams_user}:${POSTGRES_PASSWORD:-mams_dev_password}@postgres:5432/${POSTGRES_DB:-mams_db}?schema=public
+      DIRECT_URL: postgresql://${POSTGRES_USER:-mams_user}:${POSTGRES_PASSWORD:-mams_dev_password}@postgres:5432/${POSTGRES_DB:-mams_db}?schema=public
+      PORT: 4000
+      NODE_ENV: production
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-mams-dev-access-secret-key-2026-change-in-prod}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-mams-dev-refresh-secret-key-2026-change-in-prod}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080,http://localhost:5173}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api/v1
+    container_name: mams-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+
+volumes:
+  mams_pgdata:

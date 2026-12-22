@@ -1,0 +1,308 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  BASE_COMMANDER
+  LOGISTICS_OFFICER
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum EquipmentCategory {
+  VEHICLE
+  WEAPON
+  AMMUNITION
+  COMMUNICATION
+  OPTICS
+  OTHER
+}
+
+enum TransferStatus {
+  PENDING
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  PARTIAL_RETURN
+  RETURNED
+}
+
+enum MovementType {
+  PURCHASE
+  TRANSFER_IN
+  TRANSFER_OUT
+  EXPENDITURE
+}
+
+model Base {
+  id        String   @id @default(uuid())
+  code      String   @unique
+  name      String
+  location  String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users            User[]
+  personnel        Personnel[]
+  inventory        BaseInventory[]
+  purchases        Purchase[]
+  transfersOut     Transfer[]        @relation("TransfersFromBase")
+  transfersIn      Transfer[]        @relation("TransfersToBase")
+  assignments      Assignment[]
+  expenditures     Expenditure[]
+  ledgerEntries    InventoryLedger[]
+
+  @@map("bases")
+}
+
+model User {
+  id              String          @id @default(uuid())
+  email           String          @unique
+  passwordHash    String          @map("password_hash")
+  fullName        String          @map("full_name")
+  rank            String          @default("Officer")
+  role            Role
+  baseId          String?         @map("base_id")
+  themePreference ThemePreference @default(LIGHT) @map("theme_preference")
+  isActive        Boolean         @default(true) @map("is_active")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  base               Base?             @relation(fields: [baseId], references: [id], onDelete: SetNull)
+  purchasesCreated   Purchase[]        @relation("PurchaseCreatedBy")
+  transfersCreated   Transfer[]        @relation("TransferCreatedBy")
+  transfersApproved  Transfer[]        @relation("TransferApprovedBy")
+  assignmentsCreated Assignment[]      @relation("AssignmentCreatedBy")
+  expendituresMade   Expenditure[]     @relation("ExpenditureCreatedBy")
+  ledgerEntries      InventoryLedger[]
+  auditLogs          AuditLog[]
+
+  @@index([role])
+  @@index([baseId])
+  @@map("users")
+}
+
+model EquipmentType {
+  id          String            @id @default(uuid())
+  code        String            @unique
+  name        String
+  category    EquipmentCategory
+  unit        String            @default("units")
+  description String?
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+
+  inventory     BaseInventory[]
+  purchases     Purchase[]
+  transfers     Transfer[]
+  assignments   Assignment[]
+  expenditures  Expenditure[]
+  ledgerEntries InventoryLedger[]
+
+  @@index([category])
+  @@map("equipment_types")
+}
+
+model Personnel {
+  id            String   @id @default(uuid())
+  serviceNumber String   @unique @map("service_number")
+  fullName      String   @map("full_name")
+  rank          String
+  unitName      String   @map("unit_name")
+  baseId        String   @map("base_id")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  base        Base         @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  assignments Assignment[]
+
+  @@index([baseId])
+  @@map("personnel")
+}
+
+model BaseInventory {
+  id              String   @id @default(uuid())
+  baseId          String   @map("base_id")
+  equipmentTypeId String   @map("equipment_type_id")
+  onHandQty       Int      @default(0) @map("on_hand_qty")
+  assignedQty     Int      @default(0) @map("assigned_qty")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  base          Base          @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  equipmentType EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([baseId, equipmentTypeId])
+  @@index([equipmentTypeId])
+  @@map("base_inventory")
+}
+
+model Purchase {
+  id              String   @id @default(uuid())
+  referenceNo     String   @unique @map("reference_no")
+  baseId          String   @map("base_id")
+  equipmentTypeId String   @map("equipment_type_id")
+  quantity        Int
+  unitCost        Decimal? @map("unit_cost") @db.Decimal(12, 2)
+  supplier        String
+  assetSerials    String?  @map("asset_serials")
+  notes           String?
+  purchasedAt     DateTime @map("purchased_at")
+  createdById     String   @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  base          Base          @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  equipmentType EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Restrict)
+  createdBy     User          @relation("PurchaseCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([baseId, equipmentTypeId, purchasedAt])
+  @@index([purchasedAt])
+  @@map("purchases")
+}
+
+model Transfer {
+  id              String         @id @default(uuid())
+  referenceNo     String         @unique @map("reference_no")
+  fromBaseId      String         @map("from_base_id")
+  toBaseId        String         @map("to_base_id")
+  equipmentTypeId String         @map("equipment_type_id")
+  quantity        Int
+  status          TransferStatus @default(PENDING)
+  notes           String?
+  decisionNotes   String?        @map("decision_notes")
+  requestedAt     DateTime       @default(now()) @map("requested_at")
+  approvedAt      DateTime?      @map("approved_at")
+  createdById     String         @map("created_by_id")
+  approvedById    String?        @map("approved_by_id")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  fromBase      Base          @relation("TransfersFromBase", fields: [fromBaseId], references: [id], onDelete: Restrict)
+  toBase        Base          @relation("TransfersToBase", fields: [toBaseId], references: [id], onDelete: Restrict)
+  equipmentType EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Restrict)
+  createdBy     User          @relation("TransferCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy    User?         @relation("TransferApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([fromBaseId, status, requestedAt])
+  @@index([toBaseId, status, requestedAt])
+  @@index([status, requestedAt])
+  @@index([equipmentTypeId, approvedAt])
+  @@map("transfers")
+}
+
+model Assignment {
+  id              String           @id @default(uuid())
+  referenceNo     String           @unique @map("reference_no")
+  baseId          String           @map("base_id")
+  equipmentTypeId String           @map("equipment_type_id")
+  personnelId     String           @map("personnel_id")
+  quantity        Int
+  returnedQty     Int              @default(0) @map("returned_qty")
+  expendedQty     Int              @default(0) @map("expended_qty")
+  serialNo        String?          @map("serial_no")
+  status          AssignmentStatus @default(ACTIVE)
+  notes           String?
+  assignedAt      DateTime         @map("assigned_at")
+  returnedAt      DateTime?        @map("returned_at")
+  createdById     String           @map("created_by_id")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  base          Base          @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  equipmentType EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Restrict)
+  personnel     Personnel     @relation(fields: [personnelId], references: [id], onDelete: Restrict)
+  createdBy     User          @relation("AssignmentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  expenditures  Expenditure[]
+
+  @@index([baseId, equipmentTypeId, status])
+  @@index([personnelId, status])
+  @@index([assignedAt])
+  @@map("assignments")
+}
+
+model Expenditure {
+  id              String   @id @default(uuid())
+  referenceNo     String   @unique @map("reference_no")
+  baseId          String   @map("base_id")
+  equipmentTypeId String   @map("equipment_type_id")
+  assignmentId    String?  @map("assignment_id")
+  quantity        Int
+  reason          String
+  notes           String?
+  expendedAt      DateTime @map("expended_at")
+  createdById     String   @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  base          Base          @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  equipmentType EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Restrict)
+  assignment    Assignment?   @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  createdBy     User          @relation("ExpenditureCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([baseId, equipmentTypeId, expendedAt])
+  @@index([expendedAt])
+  @@map("expenditures")
+}
+
+model InventoryLedger {
+  id              String       @id @default(uuid())
+  baseId          String       @map("base_id")
+  equipmentTypeId String       @map("equipment_type_id")
+  movementType    MovementType @map("movement_type")
+  quantityDelta   Int          @map("quantity_delta")
+  sourceTable     String       @map("source_table")
+  sourceId        String       @map("source_id")
+  referenceNo     String       @map("reference_no")
+  occurredAt      DateTime     @map("occurred_at")
+  createdById     String       @map("created_by_id")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  base          Base          @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  equipmentType EquipmentType @relation(fields: [equipmentTypeId], references: [id], onDelete: Restrict)
+  createdBy     User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([baseId, equipmentTypeId, occurredAt])
+  @@index([movementType, occurredAt])
+  @@index([occurredAt])
+  @@map("inventory_ledger")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  userId      String?  @map("user_id")
+  userEmail   String?  @map("user_email")
+  userRole    String?  @map("user_role")
+  method      String
+  path        String
+  action      String
+  entityType  String?  @map("entity_type")
+  entityId    String?  @map("entity_id")
+  requestBody Json?    @map("request_body")
+  statusCode  Int      @map("status_code")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  durationMs  Int      @default(0) @map("duration_ms")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}

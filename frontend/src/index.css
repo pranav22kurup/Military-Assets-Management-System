@@ -1,0 +1,78 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --canvas: 210 20% 97%;
+    --surface: 0 0% 100%;
+    --surface-elevated: 210 20% 99%;
+    --border: 214 18% 87%;
+    --foreground: 222 25% 13%;
+    --muted: 215 14% 43%;
+    --accent: 152 33% 27%;
+    --accent-foreground: 0 0% 100%;
+    --accent-soft: 150 30% 93%;
+    --warning: 32 90% 42%;
+    --danger: 0 70% 48%;
+    --info: 212 72% 42%;
+  }
+
+  .dark {
+    --canvas: 220 22% 8%;
+    --surface: 220 20% 11%;
+    --surface-elevated: 220 18% 14%;
+    --border: 220 16% 20%;
+    --foreground: 210 20% 93%;
+    --muted: 215 14% 64%;
+    --accent: 150 48% 45%;
+    --accent-foreground: 220 25% 8%;
+    --accent-soft: 152 30% 16%;
+    --warning: 38 92% 58%;
+    --danger: 0 72% 62%;
+    --info: 208 82% 62%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    background-color: hsl(var(--canvas));
+    color: hsl(var(--foreground));
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: modalIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 180ms ease-out;
+}
